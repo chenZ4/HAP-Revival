@@ -391,6 +391,7 @@
   "web.fav.added": "お気に入りに追加しました",
   "web.fav.removed": "お気に入りから削除しました",
   "web.power.wake": "起動",
+  "web.power.unconfirmed": "起動を確認できません。ネットワークスタンバイと接続を確認してください。",
   "web.power.waking": "プレーヤーを起動しています…",
   "web.standby.title": "プレーヤーはスタンバイ中です",
   "web.standby.note": "起動すると再生できます。その間もライブラリは閲覧できます。",

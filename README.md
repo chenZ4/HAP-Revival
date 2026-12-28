@@ -1,4 +1,9 @@
 <!-- markdownlint-disable MD033 MD041 -->
+> **[简体中文说明与改动记录](README.zh-CN.md)** · macOS 版 HAP Manager 与网页遥控器
+>
+> This fork adds Simplified Chinese, direct LAN access for Sony player requests,
+> and wake-up status checks. [Original project](https://github.com/Guillain-RDCDE/HAP-Revival)
+
 <div align="center">
 
 <img src=".github/social-banner.png" width="100%" alt="HAP Revival">

@@ -391,6 +391,7 @@
   "web.fav.added": "Zu deinen Favoriten hinzugefügt",
   "web.fav.removed": "Aus deinen Favoriten entfernt",
   "web.power.wake": "Aufwecken",
+  "web.power.unconfirmed": "Aufwecken nicht bestätigt. Netzwerk-Standby und Verbindung prüfen.",
   "web.power.waking": "Player wird geweckt…",
   "web.standby.title": "Der Player ist im Standby",
   "web.standby.note": "Wecke ihn, um Musik zu hören. Die Bibliothek bleibt solange durchsuchbar.",

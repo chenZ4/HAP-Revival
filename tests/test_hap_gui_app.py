@@ -1218,3 +1218,39 @@ def test_a_failed_quiet_refresh_writes_a_line_not_a_dialog(app, monkeypatch, tmp
     app.on_covers_check()  # asked for: the dialog, as before
     drain(app)
     assert len(errors) == 1
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_wake_by_ip_confirms_after_timeout(app, monkeypatch, fallback):
+    from types import SimpleNamespace
+
+    import hap_client
+    import hap_common
+
+    mac = "02:00:00:00:00:01"
+    app.host_var.set("192.168.1.2")
+    app.mac_var.set(mac if fallback else "")
+    events = []
+
+    class Player:
+        def wake(self):
+            events.append("wake")
+            if fallback:
+                raise hap_client.HAPError("offline")
+
+        def power_status(self):
+            if "timeout" not in events:
+                events.append("timeout")
+                raise hap_client.HAPError("Timeout")
+            return "active"
+
+        def system_info(self):
+            return SimpleNamespace(mac=mac)
+
+    monkeypatch.setattr(hap_client, "HAP", lambda ip, timeout: Player())
+    monkeypatch.setattr(hap_common, "send_wol", events.append)
+    app.on_wake()
+    drain(app)
+    assert events == (["wake", mac, "timeout"] if fallback else ["wake", "timeout"])
+    assert app.mac_var.get() == mac
+    assert app.status_var.get() == app._T("web.power.active")

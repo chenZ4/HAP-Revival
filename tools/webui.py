@@ -688,11 +688,15 @@ class HAPHandler(BaseHTTPRequestHandler):
             cover = np.cover_art_url or ""
         except HAPError:
             accent, cover = FALLBACK_ACCENT, ""
-        # Initial language: ?lang= query → Accept-Language → OS. The browser
-        # can still switch instantly afterwards (localStorage).
+        # Only local browsers inherit the desktop language. Phones keep their own locale.
+        desktop_lang = (
+            getattr(self.server, "desktop_lang", None)
+            if is_local_client(self.client_address[0])
+            else None
+        )
         lang = i18n.detect_lang(
             accept_language=self.headers.get("Accept-Language"),
-            override=urllib.parse.parse_qs(query).get("lang", [None])[0],
+            override=urllib.parse.parse_qs(query).get("lang", [desktop_lang])[0],
         )
         html = render_index(read_asset("index.html"), accent=accent, cover_url=cover, lang=lang)
         self._send_bytes(200, "text/html; charset=utf-8", html.encode("utf-8"), NO_CACHE)
@@ -1336,6 +1340,7 @@ class RemoteServer(ThreadingHTTPServer):
     exclusively, and elsewhere keeps the usual reuse (a quick restart works).
     """
 
+    desktop_lang: str | None = None
     allow_reuse_address = not sys.platform.startswith("win")
     daemon_threads = True
     # A page of album tiles asks for dozens of covers at once; the default

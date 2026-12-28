@@ -695,7 +695,8 @@ const I18N = __I18N_JSON__;
 const LANGS = __LANGS_JSON__;
 const LANG_KEY = "hap-revival.lang";
 const APP_VERSION = "__VERSION__";
-let LANG = localStorage.getItem(LANG_KEY) || "__DEFAULT_LANG__";
+const requestedLang = new URLSearchParams(location.search).get("lang");
+let LANG = Object.hasOwn(I18N, requestedLang) ? requestedLang : localStorage.getItem(LANG_KEY) || "__DEFAULT_LANG__";
 if (!I18N[LANG]) LANG = "en";
 
 function t(key, params) {
@@ -714,6 +715,11 @@ function setLang(code) {
   if (!I18N[code]) return;
   LANG = code;
   localStorage.setItem(LANG_KEY, code);
+  const url = new URL(location.href);
+  if (url.searchParams.has("lang")) {
+    url.searchParams.delete("lang");
+    history.replaceState(null, "", url);
+  }
   applyI18n();
   renderSide();
   if (S.state) apply(S.state);
@@ -977,18 +983,24 @@ function toast(text, err) {
 }
 
 /* ===== player state ===== */
+let stateRequest = 0, lastState = 0;
 async function refresh() {
+  const request = ++stateRequest;
   try {
     const d = await api("/api/state");
+    if (request < lastState) return;
+    lastState = request;
     S.reachable = true;
     apply(d);
   } catch (e) {
+    if (request < lastState) return;
     S.reachable = false;
     $("dev-dot").className = "dot lost";
     $("device-info").textContent = t("web.err.unreachable", {msg: e.message});
   }
 }
 function powerLabel(p) {
+  if (waking && p !== "active") return t("web.power.waking");
   if (p === "active") return t("web.power.active");
   if (p === "standby" || p === "off") return t("web.power.standby");
   return p || "";
@@ -1010,7 +1022,7 @@ function apply(d) {
   S.state = d;
   const np = d.now_playing || {}, sys = d.system || {};
   const powerWas = S.power;
-  S.np = np; S.sys = sys; S.power = sys.power || "";
+  S.np = np; S.sys = sys; S.power = sys.power || powerWas;
   const asleep = S.power === "standby" || S.power === "off";
   // device card
   $("dev-model").textContent = sys.model || "HAP";
@@ -1099,7 +1111,7 @@ function apply(d) {
   } else {
     markPlaying(true);
   }
-  if (powerWas !== S.power && CURRENT.name === "home") route();
+  if (powerWas !== S.power && ["home", "settings"].includes(CURRENT.name)) route();
   renderRail();
   if (sheetOpen === "sound") renderSound();
   if (sheetOpen === "sleep") renderSleep();
@@ -1176,9 +1188,39 @@ async function toggleFavorite() {
   apply(S.state);
   if (await hapCall("set-favorite", {value: fav ? "normal" : "favorite"})) toast(t(fav ? "web.fav.removed" : "web.fav.added"));
 }
+let waking = false;
+async function wakePlayer() {
+  if (waking) return;
+  waking = true;
+  $("dev-power").disabled = true;
+  $("device-info").textContent = t("web.power.waking");
+  if (CURRENT.name === "settings") route();
+  toast(t("web.power.waking"));
+  try {
+    await hapCall("wake", {}, true);
+    const until = Date.now() + 30000;
+    while (Date.now() < until) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      if (S.power !== "active") await refresh();
+      if (S.power === "active") {
+        toast(t("web.power.active"));
+        return;
+      }
+    }
+    toast(t("web.power.unconfirmed"), true);
+  } finally {
+    waking = false;
+    $("dev-power").disabled = false;
+    if (S.power !== "active") {
+      $("device-info").textContent = powerLabel(S.power);
+      if (CURRENT.name === "settings") route();
+    }
+  }
+}
 function powerToggle() {
+  if (waking) return;
   const asleep = S.power === "standby" || S.power === "off";
-  if (asleep) { hapCall("wake"); toast(t("web.power.waking")); return; }
+  if (asleep) { wakePlayer(); return; }
   if (confirm(t("web.confirm_standby"))) hapCall("standby");
 }
 
@@ -1441,7 +1483,7 @@ async function viewHome(view, args, token) {
     '<div class="hello"><h1 class="big">' + esc(greeting()) + '</h1><a class="round" href="#/settings" style="background:transparent">' + ic("settings") + "</a></div>" +
     '<div class="chips" style="margin-top:14px"><a class="chip" href="#/settings"><i class="dot' + (asleep ? " off" : "") + '"></i>' + esc(model) + (S.sys && S.sys.version ? " · " + esc(S.sys.version) : "") + "</a>" +
     (S.lib.counts ? '<a class="chip" href="#/library">' + esc(plural(S.lib.counts.albums, "web.count.album", "web.count.albums")) + "</a>" : "") + "</div>" +
-    (asleep ? '<div class="sleeping">' + ic("moon") + '<div class="tx"><b>' + esc(t("web.standby.title")) + '</b><span class="note">' + esc(t("web.standby.note")) + '</span></div><button class="btn orange" onclick="hapCall(\'wake\');toast(t(\'web.power.waking\'))">' + esc(t("web.power.wake")) + "</button></div>" : "") +
+    (asleep ? '<div class="sleeping">' + ic("moon") + '<div class="tx"><b>' + esc(t("web.standby.title")) + '</b><span class="note">' + esc(t("web.standby.note")) + '</span></div><button class="btn orange" onclick="wakePlayer()">' + esc(t("web.power.wake")) + "</button></div>" : "") +
     '<div class="quick" id="quick">' + Array.from({length: 6}, () => '<div class="sk" style="height:64px"></div>').join("") + "</div>" +
     HOME_SECTIONS.map(([key, label]) => '<div id="sec-' + key + '"><div class="sec-head"><h2 class="sec">' + esc(t(label)) + '</h2><a href="#/list/' + key + '">' + esc(t("web.home.see_all")) + "</a></div>" + skeletonTiles(6) + "</div>").join("") +
     '<div id="sec-playlists"></div></div>';

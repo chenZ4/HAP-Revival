@@ -177,3 +177,22 @@ def test_threads_can_probe_concurrently():
     for t in threads:
         t.join()
     assert results == [False] * 8
+
+
+def test_direct_player_requests_leave_external_proxy_intact(monkeypatch):
+    class Direct:
+        def open(self, target, timeout):
+            return ("direct", target, timeout)
+
+    def build(handler):
+        assert handler.proxies == {}
+        return Direct()
+
+    monkeypatch.setattr(hap_common, "build_opener", build)
+    monkeypatch.setattr(hap_common, "urlopen", lambda target, timeout: "normal")
+    req = hap_common.Request(
+        "http://192.168.1.2:60200/sony/contentdb/v100/audio/playlists/-1/tracks"
+    )
+    assert hap_common.http_open(req, 5) == ("direct", req, 5)
+    assert hap_common.http_open("https://example.org/", 5) == "normal"
+    assert hap_common.http_open("http://192.168.1.2:8080/", 5) == "normal"

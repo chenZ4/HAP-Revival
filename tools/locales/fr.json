@@ -391,6 +391,7 @@
   "web.fav.added": "Ajouté à vos favoris",
   "web.fav.removed": "Retiré de vos favoris",
   "web.power.wake": "Réveiller",
+  "web.power.unconfirmed": "Réveil non confirmé. Vérifiez la veille réseau et la connexion du lecteur.",
   "web.power.waking": "Réveil de la platine…",
   "web.standby.title": "La platine est en veille",
   "web.standby.note": "Réveillez-la pour écouter. La bibliothèque reste consultable en attendant.",

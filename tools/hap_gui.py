@@ -47,6 +47,7 @@ import os
 import queue
 import sys
 import threading
+import time
 import tkinter as tk
 import webbrowser
 from pathlib import Path
@@ -58,6 +59,7 @@ import hap_sidenav
 import hap_update
 
 import discover
+import hap_client
 import hap_common
 import hap_companion as comp
 import hap_covers
@@ -137,9 +139,10 @@ class Tip:
 class App:
     def __init__(self, root: tk.Tk | None = None, tab: str | None = None) -> None:
         self.root = root or tk.Tk()
-        # Resolve the UI language once (OS locale / HAP_LANG); the Language menu
-        # below lets the user override it live.
-        self.lang = i18n.detect_lang()
+        # Resolve the UI language once (saved choice / HAP_LANG / OS locale); the
+        # Language menu below lets the user override it live, and persists it.
+        saved = hap_settings.load(CONFIG_PATH).get("gui") or {}
+        self.lang = i18n.detect_lang(override=saved.get("lang") or None)
         self._i18n: list = []  # (apply_fn, key) pairs retranslated on language change
         self.root.title(self._T("gui.window_title"))
         _set_window_icon(self.root)
@@ -249,8 +252,16 @@ class App:
         if code not in i18n.CATALOGS:
             return
         self.lang = code
+        if self._remote:
+            self._remote[0].desktop_lang = code
         self.lang_var.set(code)
         self._retranslate()
+        try:  # a remembered choice beats HAP_LANG and the OS locale next start
+            gui = hap_settings.load(CONFIG_PATH).get("gui") or {}
+            gui["lang"] = code
+            hap_settings.save_section(CONFIG_PATH, "gui", gui)
+        except OSError:
+            pass
 
     def _build_menu(self) -> None:
         menubar = tk.Menu(self.root)
@@ -1124,6 +1135,11 @@ class App:
             self._show_not_found(d["text"])
         elif tag == "player":
             self.player_info_var.set(d["text"])
+        elif tag == "wake_mac":
+            if self.host_var.get().strip() == d["ip"] and not self.mac_var.get().strip():
+                self.mac_var.set(d["mac"])
+                with contextlib.suppress(OSError):
+                    hap_settings.remember_player(CONFIG_PATH, d["ip"], d["mac"])
         elif tag == "fill":
             if d.get("ip"):
                 self.host_var.set(d["ip"])
@@ -1372,14 +1388,53 @@ class App:
         self._run_async(job, self.player_log)
 
     def on_wake(self) -> None:
+        ip = self.host_var.get().strip()
         mac = self.mac_var.get().strip()
+        if not ip and not mac:
+            self._warn("gui.warn.enter_ip")
+            return
 
         def job():
-            try:
+            if not ip:
                 hap_common.send_wol(mac)
                 self._log_t("gui.log.wol_sent", mac=mac)
-            except ValueError as e:
-                self._emit("error", msg=str(e))
+                return
+
+            player = hap_client.HAP(ip, timeout=5)
+            self._status_t("web.power.waking")
+            self._log_t("web.power.waking")
+            try:
+                player.wake()
+            except hap_client.HAPError as exc:
+                # Network standby can leave only the Ethernet adapter listening.
+                if mac:
+                    try:
+                        hap_common.send_wol(mac)
+                        self._log_t("gui.log.wol_sent", mac=mac)
+                    except (ValueError, OSError) as err:
+                        self._log_t("web.err.action", msg=str(err))
+                else:
+                    self._log_t("web.err.action", msg=str(exc))
+
+            # During startup the player can briefly answer getPowerStatus with Timeout.
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                try:
+                    if player.power_status() == "active":
+                        self._status_t("web.power.active")
+                        self._log_t("web.power.active")
+                        self._emit("conn", ok=True)
+                        if not mac:
+                            with contextlib.suppress(hap_client.HAPError, ValueError):
+                                learned = player.system_info().mac or ""
+                                hap_common.mac_to_bytes(learned)
+                                self._emit("wake_mac", ip=ip, mac=learned)
+                        return
+                except hap_client.HAPError:
+                    pass
+                time.sleep(1)
+            self._status_t("web.power.unconfirmed")
+            self._log_t("web.power.unconfirmed")
 
         self._run_async(job, self.player_log)
 
@@ -1462,6 +1517,7 @@ class App:
         except OSError as e:
             messagebox.showerror(self._T("gui.app_title"), self._T("gui.remote.failed", err=e))
             return
+        server.desktop_lang = self.lang
         self._remote = (server, thread)
         here, phone = self._remote_urls(server.server_address[1])
         self.remote_var.set(self._T("gui.remote.running", here=here, phone=phone))

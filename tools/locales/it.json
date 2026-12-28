@@ -391,6 +391,7 @@
   "web.fav.added": "Aggiunto ai preferiti",
   "web.fav.removed": "Rimosso dai preferiti",
   "web.power.wake": "Riattiva",
+  "web.power.unconfirmed": "Accensione non confermata. Controlla lo standby di rete e la connessione del lettore.",
   "web.power.waking": "Riattivazione del lettore…",
   "web.standby.title": "Il lettore è in standby",
   "web.standby.note": "Riattivalo per ascoltare musica. Intanto la libreria resta consultabile.",

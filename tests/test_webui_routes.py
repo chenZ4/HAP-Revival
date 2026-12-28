@@ -875,3 +875,12 @@ def test_covers_change_only_from_this_machine(ui, monkeypatch):
     assert post(ui, "/api/covers/check")[0] == 403
     assert json.loads(get(ui, "/api/covers")[2])["can_edit"] is False
     assert get(ui, "/api/covers")[0] == 200, "looking is fine from a phone"
+
+
+def test_local_browser_inherits_desktop_language(ui, monkeypatch):
+    monkeypatch.setattr(ThreadingHTTPServer, "desktop_lang", "zh", raising=False)
+    headers = {"Accept-Language": "en"}
+    assert '<html lang="zh">' in get(ui, "/", headers)[2].decode()
+    assert '<html lang="de">' in get(ui, "/?lang=de", headers)[2].decode()
+    monkeypatch.setattr(webui, "is_local_client", lambda addr: False)
+    assert '<html lang="en">' in get(ui, "/", headers)[2].decode()

@@ -391,6 +391,7 @@
   "web.fav.added": "Añadido a tus favoritos",
   "web.fav.removed": "Quitado de tus favoritos",
   "web.power.wake": "Despertar",
+  "web.power.unconfirmed": "Encendido sin confirmar. Comprueba la espera en red y la conexión del reproductor.",
   "web.power.waking": "Despertando el reproductor…",
   "web.standby.title": "El reproductor está en reposo",
   "web.standby.note": "Despiértalo para escuchar música. La biblioteca sigue disponible mientras tanto.",
