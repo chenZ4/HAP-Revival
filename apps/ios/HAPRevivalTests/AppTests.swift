@@ -179,7 +179,7 @@ struct AppTests {
 
 @Suite("Localisation")
 struct LocalisationTests {
-    static let languages = ["en", "fr", "de", "es", "it", "ja"]
+    static let languages = ["en", "fr", "de", "es", "it", "ja", "zh-Hans"]
 
     private func bundle(_ lang: String) -> Bundle? {
         let main = Bundle(for: BundleToken.self).bundleURL.deletingLastPathComponent().deletingLastPathComponent()

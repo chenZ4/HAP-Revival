@@ -1,9 +1,10 @@
 <!-- markdownlint-disable MD033 MD041 -->
-> **[简体中文说明与改动记录](README.zh-CN.md)** · macOS 版 HAP Manager 与网页遥控器
+> **[简体中文说明与改动记录](README.zh-CN.md)** · Mac、网页遥控器与 iOS 简体中文
 >
 > **About this fork** — HAP Manager adds a first-run language picker, Simplified Chinese and more reliable LAN, standby and wake handling.
 > The web remote displays the player's live queue, lets you reorder upcoming tracks, and shares shuffle and repeat settings across views.
 > It also adds folder browsing, an optional classical view, duplicate checks and experimental spectrum analysis on macOS.
+> The [iOS app](apps/ios/README.md) adds Simplified Chinese for the interface and permission prompts.
 > [Build this fork on macOS](docs/design/hap-web/mac-build.md). The release links below belong to the [original project](https://github.com/Guillain-RDCDE/HAP-Revival).
 
 <div align="center">
