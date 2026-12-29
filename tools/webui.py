@@ -57,6 +57,7 @@ import argparse
 import base64
 import binascii
 import contextlib
+import copy
 import gzip
 import json
 import socket
@@ -66,12 +67,14 @@ import threading
 import time
 import urllib.parse
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 import hap_coverdesk
+import hap_extras
+import hap_quality
 import hap_update
 import hap_weblib
 
@@ -132,6 +135,8 @@ def render_index(
         .replace("__LANGS_JSON__", json.dumps(i18n.language_options(), ensure_ascii=False))
         .replace("__DEFAULT_LANG__", lang)
         .replace("__LANG__", lang)
+        .replace("/*__EXTRAS_JS__*/", read_asset("extras.js"))
+        .replace("/*__EXTRAS_CSS__*/", read_asset("extras.css"))
         .replace("__VERSION__", hap_update.VERSION)
     )
 
@@ -143,7 +148,7 @@ def pwa_icon_path(name: str) -> Path | None:
     reach past the icon folder.
     """
     target = (PWA_DIR / name).resolve()
-    if target.parent == PWA_DIR and target.suffix == ".png" and target.is_file():
+    if target.parent == PWA_DIR.resolve() and target.suffix == ".png" and target.is_file():
         return target
     return None
 
@@ -170,6 +175,10 @@ def _now_playing_payload(hap: HAP) -> dict:
         "background_color_rgba": np.background_color_rgba,
         "favorite_type": np.favorite_type,
         "album_uri": np.album_uri,
+        "shuffle_type": getattr(np, "shuffle_type", ""),
+        "repeat_type": getattr(np, "repeat_type", ""),
+        "playlist_uri": getattr(np, "playlist_uri", ""),
+        "playlist_modified_version": getattr(np, "playlist_modified_version", 0),
         "list_index": np.list_index,
         "list_count": np.list_count,
     }
@@ -258,10 +267,13 @@ class StateCache:
         self._lock = threading.Lock()
         self._items: dict[str, tuple[float, dict]] = {}
         self._owner: tuple[str, int] | None = None
+        self._flight: Future | None = None
+        self._expires = 0.0
 
     def invalidate(self, *keys: str) -> None:
         """Forget `keys` (all sections when none is given)."""
         with self._lock:
+            self._flight = None
             for key in keys or list(self._items):
                 self._items.pop(key, None)
 
@@ -276,20 +288,43 @@ class StateCache:
             return hit[1]
         return None
 
-    def build(self, hap: HAP) -> dict:
-        now = time.monotonic()
+    def build(self, hap: HAP, *, share: bool = False) -> dict:
+        """Join concurrent reads. Browser tabs can also reuse a just-finished read."""
         with self._lock:
             if self._owner != (hap.ip, hap.port):
                 self._items.clear()
+                self._flight = None
                 self._owner = (hap.ip, hap.port)
-            cached = {k: v for k in STATE_SECTIONS if (v := self._fresh(k, now)) is not None}
-        todo = [k for k in STATE_SECTIONS if k not in cached]
-        fetched = fetch_sections(hap, todo)
-        with self._lock:
-            for key, value in fetched.items():
-                if "error" not in value:
-                    self._items[key] = (now, value)
-        return _assemble({**cached, **fetched})
+            now = time.monotonic()
+            flight = self._flight
+            if flight is None or (flight.done() and (not share or now >= self._expires)):
+                self._flight = flight = Future()
+                leader = True
+                cached = {k: v for k in STATE_SECTIONS if (v := self._fresh(k, now)) is not None}
+            else:
+                leader = False
+        if not leader:
+            return flight.result()
+        try:
+            fetched = fetch_sections(hap, [k for k in STATE_SECTIONS if k not in cached])
+            result = _assemble({**cached, **fetched})
+            with self._lock:
+                # An action, notification or device change retires the whole flight.
+                if flight is self._flight:
+                    self._expires = time.monotonic() + 0.25
+                    for key, value in fetched.items():
+                        if "error" in value:
+                            self._expires = 0.0
+                        else:
+                            self._items[key] = (now, value)
+                flight.set_result(result)
+            return result
+        except BaseException as exc:
+            with self._lock:
+                if self._flight is flight:
+                    self._flight = None
+                flight.set_exception(exc)
+            raise
 
 
 def fetch_sections(hap: HAP, keys: list[str]) -> dict[str, dict]:
@@ -727,8 +762,21 @@ class HAPHandler(BaseHTTPRequestHandler):
             200, "image/png", target.read_bytes(), {"Cache-Control": "public, max-age=86400"}
         )
 
+    def _serve_power(self, query: str) -> None:
+        # Power confirmation must not wait for sound, volume or track queries.
+        probe = copy.copy(self.hap)
+        probe.timeout = 2
+        try:
+            power = probe.power_status()
+        except HAPError:
+            self._send_json(503, {"error": "Power unconfirmed"})
+            return
+        self._send_json(200, {"power": power})
+
     def _serve_state(self, query: str) -> None:
-        state = build_state(self.hap, self.state_cache)
+        probe = copy.copy(self.hap)
+        probe.timeout = 5
+        state = self.state_cache.build(probe, share=True)
         self._note_play(state.get("now_playing", {}))
         self._send_json(200, state)
 
@@ -922,6 +970,13 @@ class HAPHandler(BaseHTTPRequestHandler):
         lib = self.library
 
         try:
+            if len(parts) == 2 and parts[0] == "tracks":
+                track = lib.track(int(parts[1]))
+                if track is None:
+                    self._send_json(404, {"error": "Unknown track"})
+                else:
+                    self._send_json(200, track)
+                return
             if parts == ["artists"]:
                 page = lib.artists(offset, limit)
             elif parts == ["albums"]:
@@ -1086,12 +1141,71 @@ class HAPHandler(BaseHTTPRequestHandler):
             return
         self._send_bytes(200, "image/jpeg", jpeg, {"Cache-Control": "private, max-age=3600"})
 
+    def _serve_extra(self, query: str) -> None:
+        args = urllib.parse.parse_qs(query)
+        kind = args.get("view", [""])[0]
+        value = args.get("q", [""])[0]
+        host = self.hap.ip
+        try:
+            if kind == "queue":
+                result = hap_extras.queue(self.hap)
+            elif kind == "modes":
+                result = hap_extras.playback_modes(self.hap)
+            elif kind == "folders":
+                result = hap_extras.browse(hap_extras.catalogue(host), value)
+            elif kind == "classical":
+                rows = hap_extras.classical(hap_extras.catalogue(host)["tracks"], value)
+                result = {"works": rows}
+            elif kind == "stats":
+                result = hap_extras.summary(hap_extras.catalogue(host))
+            elif kind == "quality":
+                result = hap_quality.job(host).snapshot(int(value or 0))
+                result["local"] = is_local_client(self.client_address[0])
+            elif kind == "spectrum":
+                result = hap_quality.job(host).detail(value)
+            else:
+                raise ValueError("Unknown view")
+        except (HAPError, KeyError, TypeError, ValueError, OSError, sqlite3.Error) as exc:
+            self._send_json(502, {"error": str(exc)})
+            return
+        self._send_json(200, result)
+
+    def _post_extra(self, params: dict) -> dict:
+        if self.headers.get_content_type() != "application/json":
+            raise Forbidden("JSON required")
+        if params["op"] in ("index", "scan", "cancel", "pause", "resume", "clear-quality"):
+            if not is_local_client(self.client_address[0]):
+                raise Forbidden("only from this machine")
+            try:
+                return hap_quality.job(self.hap.ip).command(self.hap, params)
+            except (OSError, sqlite3.Error) as exc:
+                raise BadRequest("Quality cache busy or unavailable") from exc
+        try:
+            if params["op"] == "play":
+                ids = params["ids"]
+                if not isinstance(ids, list) or not 0 < len(ids) <= 5000:
+                    raise ValueError("Invalid selection")
+                if not all(type(i) is int and i > 0 for i in ids):
+                    raise ValueError("Invalid tracks")
+                return hap_extras.play_selection(self.hap, ids, int(params.get("start", 0)))
+            result = hap_extras.edit_queue(self.hap, params)
+            if params["op"] == "save":
+                if self.library:
+                    self.library.forget_playlists()
+                if self.copy:
+                    self.copy.request_sync()
+            return result
+        finally:
+            self.state_cache.invalidate("now_playing")
+
     GET_ROUTES: dict[str, Callable[[HAPHandler, str], None]] = {
         "/": _serve_index,
         "/index.html": _serve_index,
         "/manifest.webmanifest": _serve_manifest,
         "/sw.js": _serve_service_worker,
         "/api/state": _serve_state,
+        "/api/power": _serve_power,
+        "/api/extra": _serve_extra,
         "/api/update": _serve_update,
         "/api/events": _serve_events,
         "/api/library/search": _serve_search,
@@ -1268,6 +1382,8 @@ class HAPHandler(BaseHTTPRequestHandler):
         if not (np.uri and np.uri.startswith("audio:track?id=")):
             raise BadRequest("favorite only works on HDD tracks")
         track_id = int(np.uri.split("=", 1)[1])
+        if "trackid" in params and int(params["trackid"]) != track_id:
+            raise BadRequest("Track changed before favourite could be saved")
         value = str(params.get("value", "favorite"))
         self.hap.set_favorite(track_id, value)
         if self.copy is not None:
@@ -1276,6 +1392,7 @@ class HAPHandler(BaseHTTPRequestHandler):
         return {"ok": True}
 
     POST_ROUTES: dict[str, Callable[[HAPHandler, dict], dict]] = {
+        "/api/extra": _post_extra,
         "/api/panel/key": _post_panel_key,
         "/api/fix/open": _post_fix_open,
         "/api/update/apply": _post_update_apply,
@@ -1341,11 +1458,17 @@ class RemoteServer(ThreadingHTTPServer):
     """
 
     desktop_lang: str | None = None
+    library_copy: hap_weblib.LibraryCopy | None = None
     allow_reuse_address = not sys.platform.startswith("win")
     daemon_threads = True
     # A page of album tiles asks for dozens of covers at once; the default
     # backlog of 5 makes the browser see connection resets.
     request_queue_size = 128
+
+    def server_close(self) -> None:
+        if self.library_copy is not None:
+            self.library_copy.close()
+        super().server_close()
 
     def server_bind(self) -> None:
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows only
@@ -1369,14 +1492,12 @@ def start_server(
     """Serve the web remote for `ip` on a background thread (HAP Manager's Player tab).
 
     Takes the first free port from `port` on, up to `tries` ports. The caller
-    stops it with `server.shutdown(); server.server_close()`. Nothing is asked
-    of the player until a browser opens the page.
+    stops it with `server.shutdown(); server.server_close()`. Library sync
+    begins after the server binds to an available port.
     """
     HAPHandler.hap = HAP(ip)
     HAPHandler.library = hap_library.Library(ip)
     HAPHandler.copy = hap_weblib.LibraryCopy(ip)
-    HAPHandler.copy.start_sync()
-    HAPHandler.copy.start_periodic()
     HAPHandler.covers = hap_weblib.CoverCache(folder=hap_weblib.cover_folder(ip))
     HAPHandler.desk = hap_coverdesk.CoverDesk(config_path)
     HARVEST.load_cached(ip)
@@ -1393,6 +1514,9 @@ def start_server(
         except OSError as e:
             last = e
             continue
+        server.library_copy = HAPHandler.copy
+        server.library_copy.start_sync()
+        server.library_copy.start_periodic()
         thread = threading.Thread(target=server.serve_forever, daemon=True, name="webui")
         thread.start()
         return server, thread
@@ -1445,12 +1569,11 @@ def main(argv: list[str] | None = None) -> int:
 
     HAPHandler.hap = HAP(args.ip)
     HAPHandler.library = hap_library.Library(args.ip)
+    HAPHandler.copy = None
     if not args.demo:
         # The catalogue copy, as the apps keep it: library, home and search answer
         # from it in milliseconds. The mock has no `database` service: REST there.
         HAPHandler.copy = hap_weblib.LibraryCopy(args.ip)
-        HAPHandler.copy.start_sync()
-        HAPHandler.copy.start_periodic()
         HAPHandler.covers = hap_weblib.CoverCache(folder=hap_weblib.cover_folder(args.ip))
         HAPHandler.desk = hap_coverdesk.CoverDesk(args.config)
     HARVEST.load_cached(args.ip)
@@ -1471,6 +1594,10 @@ def main(argv: list[str] | None = None) -> int:
         HAPHandler.push.start()
 
     server = RemoteServer((args.bind, args.port), HAPHandler)
+    if HAPHandler.copy is not None:
+        server.library_copy = HAPHandler.copy
+        server.library_copy.start_sync()
+        server.library_copy.start_periodic()
     print(f"HAP-Revival web UI: http://{args.bind}:{args.port}")
     print("Press Ctrl+C to stop.")
     try:

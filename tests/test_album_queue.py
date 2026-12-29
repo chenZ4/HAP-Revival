@@ -319,3 +319,69 @@ def test_web_ui_edits_a_playlist(ui, hap, playlist):
     stale = {"playlist_id": playlist, "position": 0, "track_id": MAHLER.id}
     status, reply = _post(ui, "/api/playlist/remove", stale)
     assert status == 400 and "changed" in reply["error"]
+
+
+def test_queue_round_trip_and_conflict(hap, device, playlist):
+    import hap_extras
+
+    hap.play_tracks(ALBUM_ORDER)
+    original = hap_extras.queue(hap)
+    add = dict(original, op="next", track=ALBUM_ORDER[-1])
+    hap_extras.edit_queue(hap, add)
+    with pytest.raises(ValueError, match="changed"):
+        hap_extras.edit_queue(hap, add)
+    assert _queue(device) == [ALBUM_ORDER[0], ALBUM_ORDER[-1], *ALBUM_ORDER[1:]]
+    hap_extras.edit_queue(hap, dict(hap_extras.queue(hap), op="append", track=ALBUM_ORDER[1]))
+    before = _queue(device)
+    move = dict(hap_extras.queue(hap), op="move", track=before[1], to=2)
+    move["from"] = 1
+    hap_extras.edit_queue(hap, move)
+    before[1], before[2] = before[2], before[1]
+    assert _queue(device) == before
+    hap_extras.edit_queue(hap, dict(hap_extras.queue(hap), op="save", name="Trial"))
+    assert hap.playlist_track_ids(playlist) == ALBUM_ORDER
+    assert _queue(device) == before
+    assert any(
+        pl["name"] == "Trial" and pl["tracks"] == before for pl in mock_hap.STATE.playlists.values()
+    )
+
+
+def test_queue_modes_and_live_edits_preserve_duplicate_position(hap, device):
+    import hap_extras
+
+    first, second, third = ALBUM_ORDER
+    hap.play_tracks([first, second, first, third, second], 2)
+
+    def edit(op, **args):
+        snap = hap_extras.queue(hap)
+        assert snap["pos"] == 2
+        hap_extras.edit_queue(hap, dict(snap, op=op, **args))
+
+    edit("mode", field="shuffle_type", previous="off", mode="track")
+    assert hap_extras.queue(hap)["shuffle"]
+    with pytest.raises(ValueError, match="Mode changed"):
+        edit("mode", field="shuffle_type", previous="off", mode="track")
+    with pytest.raises(ValueError, match="shuffle"):
+        edit("move", **{"from": 4}, to=3, track=second)
+    edit("mode", field="shuffle_type", previous="track", mode="off")
+    edit("mode", field="repeat_type", previous="off", mode="all")
+    assert hap_extras.queue(hap)["repeat_type"] == "all"
+    for pos in [0, 2]:
+        with pytest.raises(ValueError, match="changed"):
+            edit("remove", **{"from": pos}, track=first)
+    edit("move", **{"from": 4}, to=3, track=second)
+    assert _queue(device) == [first, second, first, second, third]
+    edit("remove", **{"from": 4}, track=third)
+    assert _queue(device) == [first, second, first, second]
+    edit("jump", to=3, track=second)
+    assert hap_extras.queue(hap)["pos"] == 3
+
+
+def test_queue_write_requires_device_confirmation(hap, monkeypatch):
+    import hap_extras
+
+    hap.play_tracks(ALBUM_ORDER)
+    q = hap_extras.queue(hap)
+    monkeypatch.setattr(mock_hap, "update_playlist", lambda *a: {})
+    with pytest.raises(hap_client.HAPError, match="not confirmed"):
+        hap_extras.edit_queue(hap, dict(q, op="append", track=ALBUM_ORDER[0]))

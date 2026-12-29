@@ -445,7 +445,9 @@ def update_playlist(uri: str, data: str) -> dict:
             raise RpcError(1, "Any")
         playing = STATE.queue[STATE.index] if STATE.queue else None
         _edit(STATE.queue, data, STATE.index)
-        if playing in STATE.queue:
+        if playing in STATE.queue and (
+            STATE.index >= len(STATE.queue) or STATE.queue[STATE.index] != playing
+        ):
             STATE.index = STATE.queue.index(playing)
         STATE.index = max(0, min(STATE.index, len(STATE.queue) - 1))
         STATE.queue_version += 1
@@ -475,7 +477,10 @@ def create_playlist(p0: dict, data: str) -> Any:
         STATE.queue = ids
         STATE.queue_id = int(form["playingListId"][0])
         STATE.queue_version += 1
-        if playing in ids:
+        selected = STATE.quick_index
+        if 0 <= selected < len(ids) and ids[selected] == playing:
+            STATE.index = selected
+        elif playing in ids:
             STATE.index = ids.index(playing)
         return {}
     pid = STATE.next_playlist_id
@@ -642,6 +647,7 @@ class DeviceState:
         # four demo tracks; createPlayingListAndQuickPlay makes it one track and
         # createPlaylist (playingListId=…) fills it, as on the real player.
         self.queue: list[int] = [t.id for t in DEMO_TRACKS]
+        self.quick_index = 0
         self.queue_id = 70
         self.queue_version = 7
         self.mode = "folder"  # playbackControlMode
@@ -1206,6 +1212,7 @@ def dispatch(  # noqa: C901 - one branch per API method
             mode = str(p0.get("playbackControlMode", "folder"))
             if uri.startswith("audio:track?id="):
                 with contextlib.suppress(ValueError):
+                    STATE.quick_index = int(p0.get("listIndex", 0))
                     STATE.play_id(int(uri.split("=", 1)[1].split("&", 1)[0]), mode)
                     return {
                         "playbackControlMode": mode,
@@ -1458,11 +1465,16 @@ class MockHandler(BaseHTTPRequestHandler):
         push_event(method, self._host())
 
 
+class MockServer(ThreadingHTTPServer):
+    # A single cold state refresh opens six connections at once.
+    request_queue_size = 32
+
+
 def make_server(
     bind: str = "127.0.0.1", port: int = API_PORT, quiet: bool = True
 ) -> ThreadingHTTPServer:
     MockHandler.quiet = quiet
-    return ThreadingHTTPServer((bind, port), MockHandler)
+    return MockServer((bind, port), MockHandler)
 
 
 def serve_in_thread(bind: str = "127.0.0.1", port: int = API_PORT) -> ThreadingHTTPServer:

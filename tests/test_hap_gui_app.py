@@ -1174,7 +1174,7 @@ def test_the_covers_tab_shows_the_last_check_at_once(app, monkeypatch):
     app._cover_report = None
     app._covers_refreshed = False
     app.show_tab("covers")
-    app.root.update()
+    app.root.update_idletasks()
     assert started == [True]  # the quiet refresh, once
     assert app.covers_summary.cget("text").startswith("Last check (2026-12-03 20:00): 1990")
     [iid] = app.covers_tree.get_children()
@@ -1186,7 +1186,7 @@ def test_the_covers_tab_shows_the_last_check_at_once(app, monkeypatch):
     )
     app.show_tab("player")
     app.show_tab("covers")
-    app.root.update()
+    app.root.update_idletasks()
     assert started == [True]
 
 
@@ -1254,3 +1254,35 @@ def test_wake_by_ip_confirms_after_timeout(app, monkeypatch, fallback):
     assert events == (["wake", mac, "timeout"] if fallback else ["wake", "timeout"])
     assert app.mac_var.get() == mac
     assert app.status_var.get() == app._T("web.power.active")
+
+
+def test_first_language_choice_is_remembered(app, tmp_path, monkeypatch):
+    import hap_gui
+
+    import hap_settings
+
+    config = tmp_path / "hap_sync.json"
+    monkeypatch.setattr(hap_gui, "CONFIG_PATH", config)
+    monkeypatch.delenv("HAP_LANG", raising=False)
+    hap_settings.save_section(config, "gui", {"other": 10})
+    options = []
+
+    def select():
+        for dialog in app.root.winfo_children():
+            if isinstance(dialog, tk.Toplevel):
+                for frame in dialog.winfo_children():
+                    for button in frame.winfo_children():
+                        if isinstance(button, hap_gui.ttk.Button):
+                            options.append(button)
+                for button in options:
+                    if button.cget("text") == "简体中文":
+                        button.invoke()
+                        return
+                dialog.destroy()
+
+    app.root.after(80, select)
+    app._choose_initial_language()
+    assert len(options) == len(hap_gui.i18n.LANGUAGES)
+    assert app.lang == "zh" and hap_settings.load(config)["gui"] == {"lang": "zh", "other": 10}
+    monkeypatch.setattr(tk, "Toplevel", lambda *_: pytest.fail("unexpected second prompt"))
+    app._choose_initial_language()

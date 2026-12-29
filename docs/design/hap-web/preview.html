@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAP Revival · 网页设计预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f4f4f6;background:#0b0b0f;font:16px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--o:#ff7a3d;--m:#b2b2be;--line:#ffffff18}
+a{color:inherit;text-decoration:none}a:hover{color:var(--o)}svg{width:22px;height:22px;fill:currentColor;flex:none}img{display:block;border-radius:9px}h1,h2,h3,p{margin:0}h1{font-size:38px;letter-spacing:-1px}h2{font-size:24px}h3{font-size:18px}small,.muted{color:var(--m);font-size:14px}small{display:block}b{font-weight:600}.flex,nav a,.row,footer,.buttons,.tabs,.device,.brand{display:flex;align-items:center;gap:15px}.grow{flex:1;min-width:0}.o{color:var(--o)}.between{justify-content:space-between}.right{margin-left:auto}.num{font-variant-numeric:tabular-nums}
+#stage{height:100svh;min-height:640px;display:grid;grid-template-columns:232px 1fr;grid-template-rows:1fr 88px;background:radial-gradient(ellipse at 65% -55%,#2f394e,transparent 62%),#0b0b0f}
+nav{padding:28px 16px 18px;background:#15151c;display:flex;flex-direction:column;overflow:auto}
+.brand{padding:0 10px 35px;font-size:20px;letter-spacing:-.5px}.brand img{width:34px}
+nav a{height:44px;flex:none;padding:0 14px;border-radius:9px;color:#dedee7;margin-bottom:2px}
+nav a.active,.chip{background:#ff7a3d1c;color:var(--o)}nav a.active{font-weight:600}nav a.sub{padding-left:50px;height:36px;font-size:15px}
+hr{border:0;border-top:1px solid var(--line);margin:17px 12px}.device{margin-top:14px;border-top:1px solid var(--line);padding:20px 10px 2px;gap:10px}.dot{height:8px;width:8px;background:#69ce99;border-radius:50%}
+main{padding:42px 5.6%;overflow:auto;min-height:0}.tabs{gap:28px;color:var(--m);border-bottom:1px solid var(--line);margin:22px 0 28px;white-space:nowrap;overflow:auto}
+.tabs>*{padding:0 0 12px;border-bottom:2px solid transparent}.tabs .sel{color:white;border-color:var(--o);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:28px 21px}.tile img{width:100%;margin-bottom:11px;aspect-ratio:1}.tile b,.tile small,.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+footer{grid-column:1/-1;border-top:1px solid var(--line);padding:0 28px;background:#19191fee;justify-content:space-between;position:relative}
+footer img{width:54px}.progress{position:absolute;top:-2px;left:0;width:100%;height:3px;background:#ffffff32;border-radius:5px}.progress:after{content:"";display:block;height:100%;width:29%;background:var(--o);border-radius:5px}.buttons{gap:26px;justify-content:center}.buttons svg{width:30px;height:30px}.buttons svg:nth-child(2){width:38px;height:38px}
+footer .buttons{position:absolute;left:50%;transform:translateX(-50%)}.row{border-bottom:1px solid var(--line);padding:14px 0;min-height:69px}.row img{width:48px}.row small{margin-top:3px}.row>svg:first-child{color:#b7bbcc}.chip{padding:9px 17px;border-radius:23px;font-size:14px;font-weight:600}.hero{display:flex;align-items:center;gap:28px;padding:6px 0 30px}.hero img{width:176px}.hero h2{font-size:30px;margin:5px 0}.hero p{color:var(--m);margin:6px 0 20px}.intro{margin:10px 0 27px;color:var(--m)}.toggle{padding:3px;background:#565861;width:44px;border-radius:24px}.toggle:before{content:"";background:white;width:20px;height:20px;display:block;border-radius:50%}.toggle.yes{background:var(--o)}.yes:before{margin-left:auto}
+#stage.full{display:block;background:radial-gradient(ellipse at 14% 0,#67899b,transparent 54%),radial-gradient(ellipse at 94% 92%,#435170,transparent 58%),#17233b;--m:#d0dbe5;--line:#ffffff26}
+.top{height:80px;padding:0 4%}.now{height:calc(100% - 90px);display:flex;align-items:center;justify-content:space-evenly}.record{width:min(36vw,65vh);min-width:300px}.art{width:92%;margin:0 auto 26px;border-radius:14px;box-shadow:0 20px 50px #0b112853}.record h2{font-size:27px}.record .progress{position:static;margin:24px 0 8px;height:5px}.record .progress:after{background:white}.record .buttons{margin-top:18px;gap:43px}.record .buttons svg{width:38px;height:38px}.record .buttons svg:nth-child(2){width:48px;height:48px}
+.queue{width:41%;max-height:90%;overflow:auto}.queue .tabs{margin:0 0 26px}.queue h3{margin:26px 0 6px}.queue .row{padding:12px 0}.queue .row img{width:54px}.queue .row small{font-size:15px}.queue .row b{font-size:17px}
+#switch{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);border-radius:26px;padding:8px;background:#28282ffa;border:1px solid #ffffff28;box-shadow:0 3px 15px #0007;display:flex;align-items:center;white-space:nowrap;font-size:13px;gap:2px;max-width:96%;overflow:auto}#switch a{padding:6px 12px;border-radius:20px}#switch .sel{background:#ffffff20;color:white}#switch small{font-size:12px;padding:0 12px}
+body:has(#switch) #stage{height:calc(100svh - 75px)}
+@media(max-width:1030px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}main{padding:30px}.tabs{gap:18px}}
+@media(max-width:800px){#stage{grid-template-columns:1fr;grid-template-rows:1fr 74px}nav,footer .muted,footer .buttons{display:none}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}footer{padding:0 15px}.now{display:block;height:auto}.record,.queue{width:88%;max-height:none;margin:auto}.queue{padding:40px 0 90px}.record .art{max-width:320px}.top{height:65px}#stage.full{overflow:auto}main{padding:24px 18px 60px}.hero img{width:26%}.hero h2{font-size:22px}.hero{gap:14px}.tabs{font-size:14px}h1{font-size:28px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}#switch small{display:none}}
+</style>
+<div id="stage"></div>
+<script>
+// Local design board. Only the view links and disclosure controls are interactive.
+const paths={
+  "prev": "M7 6a1 1 0 0 1 1 1v10a1 1 0 1 1-2 0V7a1 1 0 0 1 1-1zm3.66 6.82l5.77 4.07A1 1 0 0 0 18 16.07V7.93a1 1 0 0 0-1.58-.82l-5.77 4.07a1 1 0 0 0 0 1.64z",
+  "pause": "M7 19h3a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1zm7-13v12a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1z",
+  "next": "M7.58 16.89l5.77-4.07a1 1 0 0 0 0-1.63L7.58 7.11A1 1 0 0 0 6 7.93v8.14a1 1 0 0 0 1.58.82zM16 7v10a1 1 0 0 0 2 0V7a1 1 0 0 0-2 0z",
+  "home": "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
+  "search": "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
+  "library": "M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 5h-3v5.5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1 2.5-2.5c.57 0 1.08.19 1.5.51V5h4v2zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6z",
+  "heart": "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z",
+  "queue": "M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18a3 3 0 1 0 3 3V8h3V6h-5z",
+  "wrench": "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z",
+  "down": "M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z",
+  "power": "M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 0 1-14 0c0-2.27 1.08-4.28 2.76-5.56L6.36 5.03A8.96 8.96 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z",
+  "settings": "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z",
+  "expand": "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z",
+  "tune": "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z",
+  "play": "M8 5.14v14c0 .79.87 1.27 1.54.84l11-7a1 1 0 0 0 0-1.69l-11-7A1 1 0 0 0 8 5.14z",
+  "right": "M9 6l6 6-6 6-1.5-1.5L12 12 7.5 7.5z",
+  "folder": "M2 5h8l2 2h10v13H2z",
+  "classical": "M12 2L1 8h22zM4 10h2v8H4zm7 0h2v8h-2zm7 0h2v8h-2zM2 20h20v2H2z"
+}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
+const albums=[[1001, "Lanternes sur l'eau", "Céleste Varenne"], [1004, "Northern Glass", "Halden Ensemble"], [1007, "Midnight at the Orrery", "Theo Brandt Trio"], [1010, "Copper Skies", "Ines Morow"], [1013, "Kumo no Michi", "Aoi Kisaragi"], [1016, "Slow Tides", "Mareld"], [1019, "Paper Lanterns", "The Wren Assembly"], [1022, "Études pour un soir", "Lucien Arbogast"], [1025, "Atlas of Small Rooms", "Juniper Vale"], [1028, "Solstice Variations", "Orchestre Lumière Nord"], [1031, "Blue Hour Sessions", "Nadia Okafor Quintet"], [1034, "Driftwood", "Sven Aalto"], [1037, "Cathedral of Rain", "Elara Voss"], [1040, "Tangerine Static", "Polaroid Weather"], [1043, "Nocturnes en bleu", "Céleste Varenne"], [1046, "Low Light", "Theo Brandt Trio"], [1049, "Meridian", "Halden Ensemble"]]
+const art=i=>'<img alt="" src="../../../apps/ios/HAPRevival/Resources/DemoLibrary/covers/A'+albums[i][0].toString(16).toUpperCase().padStart(7,'0')+'.jpg">'
+const buttons='<div class="buttons">'+['prev','pause','next'].map(icon).join('')+'</div>'
+const now='<div class="grow"><b>Fjord Light</b><small>Halden Ensemble</small></div>'
+const row=(img,title,sub,end='⋯')=>'<div class="row">'+img+'<div class="grow"><b>'+title+'</b><small>'+sub+'</small></div>'+end+'</div>'
+const tabs=(arr,i=0)=>'<div class="tabs">'+arr.map((t,n)=>'<span class="'+(i===n?'sel':'')+'">'+t+'</span>').join('')+'</div>'
+const views={library:'曲库',folders:'文件夹',full:'沉浸播放',settings:'偏好设置',classical:'古典音乐'}
+let enabled=false,pinned=false,more=false,manage=false
+function draw(){
+ const key=location.hash.slice(1),v=views[key]?key:'library',classical=v==='classical',folder=v==='folders'
+ if(classical) enabled=true
+ if(folder&&!pinned) more=true
+ const item=(name,glyph,to,extra='')=>'<a '+(to?'href="#'+to+'"':'')+' class="'+(v===to?'active ':'')+extra+'">'+(glyph?icon(glyph):'')+name+'</a>'
+ const group=(name,id,on)=>'<a href="#'+id+'" onclick="'+id+'=!'+id+';if(!more&&!pinned&&location.hash===\'#folders\')location.hash=\'library\';else draw();return false">'+icon(id==='more'?'queue':'wrench')+name+'<span class="right">'+icon(on?'down':'right')+'</span></a>'
+ const side='<nav><div class="brand"><img src="../../../tools/pwa/icon-192.png" alt=""><b>HAP Revival</b></div>'+item('首页','home')+item('搜索','search')+item('曲库','library','library')+(enabled?item('古典音乐','classical','classical'):'')+item('我的收藏','heart')+(pinned?item('文件夹','folder','folders'):'')+'<hr>'+group('我的音乐','more',more)+(more?item('最近播放',null,null,'sub')+item('歌单',null,null,'sub')+(pinned?'':item('文件夹',null,'folders','sub')):'')+group('曲库管理','manage',manage)+(manage?['封面管理','重复曲目','音质检测','曲库统计'].map(x=>item(x,null,null,'sub')).join(''):'')+'<div class="grow"></div>'+item('设置','settings','settings')+'<div class="device"><i class="dot"></i><div class="grow"><b>HAP-Z1ES</b><small>已开机</small></div>'+icon('power')+'</div></nav>'
+ const foot='<footer><div class="progress"></div><a href="#full" class="flex">'+art(1)+now+'</a>'+buttons+'<a class="flex" href="#full"><span class="muted num">1:59　/　6:52</span>'+icon('queue')+icon('expand')+'</a></footer>'
+ let page='<div class="flex between"><h1>曲库</h1><span class="muted">最近添加　⌄</span></div>'+tabs(['专辑','艺术家','歌曲','歌单'])+'<div class="grid">'+[1,3,2,5,0,7,8,10,9,12,13,4,6,11,14].map(i=>'<div class="tile">'+art(i)+'<b>'+albums[i][1]+'</b><small>'+albums[i][2]+'</small></div>').join('')+'</div>'
+ if(folder)page='<h1>文件夹</h1><p class="intro">内置硬盘　 /　 音乐　 /　 <b style="color:white">室内乐</b></p><div class="flex between muted"><span>名称　↑</span><span>大小</span></div>'+['Halden Ensemble','Lucien Arbogast','Orchestre Lumière Nord','The Wren Assembly','Theo Brandt Trio','弦乐四重奏选集'].map((n,i)=>row(icon('folder'),n,[4,2,6,3,4,12][i]+' 个子文件夹','<span class="muted">'+[3.8,1.2,6.4,2.1,3.5,9.8][i]+' GB</span>　⋯')).join('')+'<p class="muted">来自共享目录索引　·　今天 10:32 更新</p>'
+ if(v==='settings')page='<h1>设置</h1>'+tabs(['外观与导航','播放器','声音','高级'])+'<h3>导航</h3>'+row('','古典音乐专区','按作品和录音版本浏览。关闭后仍可在曲库找到所有专辑。','<a aria-label="切换古典音乐专区" href="#settings" onclick="enabled=!enabled;draw();return false" class="toggle '+(enabled?'yes':'')+'"></a>')+row('','固定文件夹入口','将文件夹移到侧栏的常用区域。','<a aria-label="固定文件夹入口" href="#settings" onclick="pinned=!pinned;draw();return false" class="toggle '+(pinned?'yes':'')+'"></a>')+'<br><br><h3>全屏播放</h3>'+row('','播放布局','可在全屏时切换，切换不会中断播放。','<a href="#full">经典　⌄</a>')+row('','背景','从专辑封面提取颜色，自动调整文字对比度。','专辑取色　⌄')
+ if(classical)page='<h1>古典音乐</h1>'+tabs(['作品','作曲家','指挥','演奏家','乐团','时期','体裁'])+'<div class="hero">'+art(9)+'<div><small>路德维希·范·贝多芬</small><h2>第五交响曲「命运」</h2><p>c 小调　·　Op. 67　·　4 个乐章</p><span class="chip">查看乐章　⌄</span></div></div><h3>录音版本</h3>'+['北光交响乐团','晨星爱乐乐团','海岸室内乐团'].map((n,i)=>row(art([9,7,2][i]),n,['林恩·韦斯特　·　2014','卡尔·阿伦　·　1987','叶宁　·　2021'][i],'<small>'+['33:08','35:12','32:49'][i]+'</small>　'+icon('play'))).join('')
+ const song=(i,n,time)=>row(art(i),n,albums[i][2]+' · '+albums[i][1],'<small>'+time+'</small>　⋯')
+ if(v==='full')page='<div class="flex top between"><a class="flex" href="#library">'+icon('down')+' 正在播放</a><a href="#settings" class="flex">沉浸模式 '+icon('tune')+'</a></div><div class="now"><div class="record"><div class="artbox">'+art(1)+'</div><div class="flex"><div class="grow"><h2>Fjord Light</h2><span style="color:var(--m)">Halden Ensemble · Northern Glass</span></div>'+icon('heart')+'　⋯</div><div class="progress"></div><div class="flex between muted num"><span>1:59</span><span>DSD　2.8 MHz</span><span>−4:53</span></div>'+buttons+'</div><div class="queue">'+tabs(['播放队列','当前专辑','曲目信息'])+'<h3>下一首</h3>'+song(1,'Glass Harbour','6:05')+'<h3>稍后播放</h3>'+song(1,'Aurora, Slowly','8:18')+song(1,'Coldwater Hymn','4:47')+song(3,'Dust and Velvet','4:01')+song(5,'Low Water','5:12')+'<p class="muted">接下来 5 首　·　28 分 23 秒</p></div></div>'
+ const stage=document.getElementById('stage')
+ stage.className=v==='full'?'full':''
+ stage.innerHTML=v==='full'?page:side+'<main>'+page+'</main>'+foot
+ if(v==='full')stage.querySelector('.artbox img').className='art'
+ if(!location.search.includes('print')){
+  const bar=document.getElementById('switch')||document.body.appendChild(document.createElement('div'))
+  bar.id='switch';bar.innerHTML='<small>设计预览</small>'+Object.entries(views).map(([k,t])=>'<a href="#'+k+'" class="'+(k===v?'sel':'')+'">'+t+'</a>').join('')
+ }
+}
+window.onhashchange=draw;draw()
+</script>
+</html>

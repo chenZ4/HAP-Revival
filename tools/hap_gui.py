@@ -263,6 +263,34 @@ class App:
         except OSError:
             pass
 
+    def _choose_initial_language(self) -> None:
+        saved = hap_settings.load(CONFIG_PATH).get("gui") or {}
+        if saved.get("lang") in i18n.CATALOGS or i18n.normalize_lang(os.getenv("HAP_LANG")):
+            return
+        dialog = tk.Toplevel(self.root)
+        dialog.title(self._T("gui.menu.language"))
+        dialog.resizable(False, False)
+        frame = ttk.Frame(dialog, padding=22)
+        frame.pack()
+        ttk.Label(frame, text="HAP Manager", font="TkHeadingFont").pack(pady=(0, 10))
+
+        def choose(code):
+            self._set_language(code)
+            dialog.destroy()
+
+        for code, name in i18n.LANGUAGES.items():
+            button = ttk.Button(frame, text=name, width=24, command=lambda c=code: choose(c))
+            button.pack(fill="x", pady=2)
+            if code == self.lang:
+                button.focus_set()
+        dialog.bind("<Escape>", lambda _e: dialog.destroy())
+        dialog.update_idletasks()
+        x = (dialog.winfo_screenwidth() - dialog.winfo_reqwidth()) // 2
+        y = (dialog.winfo_screenheight() - dialog.winfo_reqheight()) // 2
+        dialog.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        dialog.grab_set()
+        self.root.wait_window(dialog)
+
     def _build_menu(self) -> None:
         menubar = tk.Menu(self.root)
         lang_menu = tk.Menu(menubar, tearoff=0)
@@ -2268,6 +2296,10 @@ class App:
             self._emit("log", line="  " + self._T("gui.log.more", n=len(items) - limit))
 
     def run(self) -> None:
+        if sys.platform == "darwin":
+            self.root.withdraw()
+            self._choose_initial_language()
+            self.root.deiconify()
         self.root.mainloop()
 
 

@@ -82,6 +82,7 @@ class LibraryCopy:
         self._write_lock = threading.Lock()
         self._running = False
         self._timer: threading.Timer | None = None
+        self._closed = threading.Event()
 
     # ---- state
 
@@ -133,7 +134,7 @@ class LibraryCopy:
     def start_sync(self) -> bool:
         """Bring the copy up to date in the background. False if one is already running."""
         with self._lock:
-            if self._running:
+            if self._running or self._closed.is_set():
                 return False
             self._running = True
         if self.status == "none":
@@ -169,6 +170,8 @@ class LibraryCopy:
         copy (15 s, the player offers no diff). Now the last one does.
         """
         with self._lock:
+            if self._closed.is_set():
+                return
             if self._timer is not None:
                 self._timer.cancel()
             self._timer = threading.Timer(delay, self.start_sync)
@@ -179,11 +182,18 @@ class LibraryCopy:
         """Sync every `every` seconds in the background (new albums, edits made elsewhere)."""
 
         def loop() -> None:
-            while True:
-                time.sleep(every)
+            while not self._closed.wait(every):
                 self.start_sync()
 
         threading.Thread(target=loop, daemon=True, name="library-periodic").start()
+
+    def close(self) -> None:
+        """Stop scheduling new downloads. Let any in-flight copy finish atomically."""
+        with self._lock:
+            self._closed.set()
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
 
     # ---- what the remote itself changed, written straight into the copy
     #

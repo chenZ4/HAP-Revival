@@ -368,6 +368,7 @@ def test_main_wires_the_handler_and_serves(monkeypatch, capsys, device):
             raise KeyboardInterrupt
 
         def server_close(self):
+            self.library_copy.close()
             self.closed = True
 
     servers = []
@@ -578,6 +579,7 @@ def test_start_server_serves_on_the_next_free_port(device, monkeypatch):
         finally:
             server.shutdown()
             server.server_close()
+        assert not server.library_copy.start_sync()
         with pytest.raises(OSError, match="no free port"):
             webui.start_server("127.0.0.1", bind="127.0.0.1", port=busy_port, tries=1, push=False)
     finally:
@@ -884,3 +886,67 @@ def test_local_browser_inherits_desktop_language(ui, monkeypatch):
     assert '<html lang="de">' in get(ui, "/?lang=de", headers)[2].decode()
     monkeypatch.setattr(webui, "is_local_client", lambda addr: False)
     assert '<html lang="en">' in get(ui, "/", headers)[2].decode()
+
+
+def test_power_probe_and_rest_track_without_copy(ui):
+    assert json.loads(get(ui, "/api/power")[2])["power"] == "active"
+    tr = mock_hap.DEMO_TRACKS[0]
+    status, _ = post(ui, "/api/set-favorite", {"trackid": tr.id + 1, "value": "favorite"})
+    assert status == 400 and tr.favorite_type == "normal"
+    assert post(ui, "/api/set-favorite", {"trackid": tr.id, "value": "favorite"})[0] == 200
+    info = json.loads(get(ui, f"/api/library/tracks/{tr.id}")[2])
+    assert info["favorite_type"] == "favorite"
+    assert info["album"]["albumid"]
+    assert post(ui, "/api/standby")[0] == 200
+    assert json.loads(get(ui, "/api/power")[2])["power"] == "standby"
+
+
+def test_ordered_selection_from_shuffled_queue(ui, monkeypatch):
+    hap = HAPHandler.hap
+    monkeypatch.setattr(hap, "write_pause_sec", 0)
+    ids = [track.id for track in mock_hap.DEMO_TRACKS[:3]][::-1]
+    hap.set_shuffle(mode="track")
+    hap.play_tracks(ids)
+    status, _, body = get(ui, "/api/extra?view=queue")
+    assert status == 200 and json.loads(body)["shuffle"]
+    assert hap.shuffle_type()["type"] == "track"
+    params = dict(op="play", ids=ids, start=len(ids))
+    assert post(ui, "/api/extra", params)[0] == 400
+    assert hap.shuffle_type()["type"] == "track"
+    params["start"] = 1
+    assert post(ui, "/api/extra", params)[0] == 200
+    assert hap.shuffle_type()["type"] == "track"
+    mode = dict(op="mode", field="shuffle_type", previous="track", mode="off")
+    assert post(ui, "/api/extra", mode)[0] == 200
+    assert post(ui, "/api/extra", params)[0] == 200
+    q = json.loads(get(ui, "/api/extra?view=queue")[2])
+    assert not q["shuffle"] and q["pos"] == 1
+    assert [t["trackid"] for t in q["tracks"]] == ids
+    for action, pos in [("next", 2), ("previous", 1), ("previous", 0)]:
+        assert post(ui, "/api/" + action)[0] == 200
+        assert hap.now_playing().uri == f"audio:track?id={ids[pos]}"
+
+
+def test_icon_inside_macos_bundle(tmp_path, monkeypatch):
+    resources = tmp_path / "Resources" / "pwa"
+    resources.mkdir(parents=True)
+    (resources / "icon-192.png").write_bytes(b"icon")
+    link = tmp_path / "Frameworks" / "pwa"
+    link.parent.mkdir()
+    try:
+        link.symlink_to(resources, target_is_directory=True)
+    except OSError:
+        pytest.skip("Directory symlinks unavailable on this host")
+    monkeypatch.setattr(webui, "PWA_DIR", link)
+    assert webui.pwa_icon_path("icon-192.png") == resources / "icon-192.png"
+
+
+def test_mode_selection_before_starting_a_queue(ui):
+    mock_hap.STATE.queue = []
+    modes = "/api/extra?view=modes"
+    assert json.loads(get(ui, modes)[2]) == {"shuffle_type": "off", "repeat_type": "off"}
+    change = dict(op="mode", field="repeat_type", previous="off", mode="one")
+    assert post(ui, "/api/extra", change)[0] == 200
+    assert post(ui, "/api/extra", change)[0] == 400
+    assert json.loads(get(ui, modes)[2])["repeat_type"] == "one"
+    assert not mock_hap.STATE.queue

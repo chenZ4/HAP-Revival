@@ -41,6 +41,7 @@ a = Analysis(  # noqa: F821
     [os.path.join(TOOLS, "hap_manager.py")],
     pathex=[TOOLS],
     datas=datas,
+    binaries=[(os.environ["HAP_SPECTRUM"], ".")] if MAC and os.getenv("HAP_SPECTRUM") else [],
     hiddenimports=collect_submodules("smb") + ["hap_gui", "hap_list_gui", "webui"],
     excludes=["pytest", "_pytest"],
     noarchive=False,
@@ -70,7 +71,7 @@ else:
         console=False,
         upx=False,
         argv_emulation=False,
-        target_arch="arm64",
+        target_arch=os.environ.get("HAP_ARCH", "arm64"),
         codesign_identity=identity,
         entitlements_file=None,
     )
@@ -93,7 +94,7 @@ else:
             "CFBundleShortVersionString": VERSION,
             "CFBundleVersion": VERSION,
             "NSHighResolutionCapable": True,
-            "LSMinimumSystemVersion": "11.0",
+            "LSMinimumSystemVersion": os.environ.get("HAP_MIN_OS", "11.0"),
             "NSLocalNetworkUsageDescription": (
                 "HAP Manager finds your Sony HAP music player on your home network "
                 "and talks to it: to copy music, fix covers and rebuild playlists."

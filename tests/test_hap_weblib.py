@@ -237,5 +237,12 @@ def test_periodic_sync_runs_in_the_background(tmp_path, monkeypatch):
     started = []
     monkeypatch.setattr(copy, "start_sync", lambda: started.append(1))
     copy.start_periodic(every=0.05)
+    try:
+        time.sleep(0.3)
+        assert len(started) >= 2
+        copy.request_sync(delay=0.2)
+    finally:
+        copy.close()
+    count = len(started)
     time.sleep(0.3)
-    assert len(started) >= 2
+    assert len(started) == count

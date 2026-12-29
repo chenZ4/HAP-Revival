@@ -1,5 +1,6 @@
 #!/bin/sh
-# Build "HAP Manager.app" — HAP Manager for macOS (Apple silicon), windowed.
+# Build "HAP Manager.app" — HAP Manager for macOS (Apple silicon or universal2), windowed.
+# HAP_MIN_OS defaults to 11.0; HAP_ARCH=universal2 builds Intel + Apple silicon.
 #
 #     sh tools/build_mac.sh                 # unsigned
 #     HAP_CODESIGN_IDENTITY="Developer ID Application: Name (TEAMID)" sh tools/build_mac.sh
@@ -38,10 +39,21 @@ done
 cp "$TOOLS/pwa/icon-512.png" "$ICONSET/icon_512x512@2x.png"
 iconutil -c icns "$ICONSET" -o "$WORK/HAPManager.icns"
 export HAP_ICNS="$WORK/HAPManager.icns"
+export HAP_ARCH="${HAP_ARCH:-arm64}"
+export HAP_MIN_OS="${HAP_MIN_OS:-11.0}"
+export HAP_SPECTRUM="$WORK/spectrum"
+case "$HAP_ARCH" in
+    arm64) set -- -arch arm64 ;;
+    universal2) set -- -arch arm64 -arch x86_64 ;;
+    *) echo "Expected arm64 or universal2" >&2; exit 2 ;;
+esac
+clang -O2 "$@" -mmacosx-version-min="$HAP_MIN_OS" "$TOOLS/mac/spectrum.c" \
+    -framework AudioToolbox -framework Accelerate -framework CoreFoundation -o "$HAP_SPECTRUM"
+DIST="${HAP_DIST:-dist}"
 
-"$PYTHON" -m PyInstaller --noconfirm --workpath "$WORK/build" "$TOOLS/HAPManager.spec"
+"$PYTHON" -m PyInstaller --noconfirm --distpath "$DIST" --workpath "$WORK/build" "$TOOLS/HAPManager.spec"
 
-APP="dist/HAP Manager.app"
+APP="$DIST/HAP Manager.app"
 if [ -n "${HAP_CODESIGN_IDENTITY:-}" ]; then
     # PyInstaller signed the pieces; sign the bundle as a whole, hardened, timestamped.
     codesign --force --deep --options runtime --timestamp \

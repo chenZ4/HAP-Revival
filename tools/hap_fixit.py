@@ -96,7 +96,7 @@ def index_path(host: str) -> Path:
     return USER_CACHE_DIR / f"shares-{safe_name(host)}.json"
 
 
-def crawl_shares(host: str, progress=None) -> dict:
+def crawl_shares(host: str, progress=None, *, stage=None, checkpoint=None) -> dict:
     """Walk both music shares and record every file. About two minutes each.
 
     Uses pysmb rather than a native Windows path: the player only speaks SMB1,
@@ -105,13 +105,15 @@ def crawl_shares(host: str, progress=None) -> dict:
     """
     out: dict = {"host": host, "shares": {}, "indexed_at": time.time()}
     for share in SHARES:
+        if stage:
+            stage("connecting", share)
         # A fresh connection per share, deliberately. Reusing one across both
         # silently lost 90% of the second share: a long recursive listing
         # desyncs pysmb's SMB1 session, after which every listPath fails and the
         # per-folder error handling below swallows it. Measured — 5 931 files
         # instead of 66 716. hap_sync.py documents the same trap.
         try:
-            conn, _port = connect_smb(host, "hap-fixit", timeout=30)
+            conn, _port = connect_smb(host, "hap-fixit", timeout=10 if stage else 30)
         except ImportError as e:
             raise RuntimeError("pysmb is required to index the shares: pip install pysmb") from e
         except SmbConnectError as e:
@@ -119,13 +121,16 @@ def crawl_shares(host: str, progress=None) -> dict:
         files: list[list] = []
         failures = 0
         try:
+            if stage:
+                stage("listing", share)
             try:
                 roots = [e.filename for e in _ls(conn, share, "/") if e.isDirectory]
             except Exception:
+                out.setdefault("unavailable", []).append(share)
                 out["shares"][share] = []
                 continue
             for i, artist in enumerate(roots, 1):
-                failures += _walk(conn, share, "/" + artist, files, depth=2)
+                failures += _walk(conn, share, "/" + artist, files, depth=2, checkpoint=checkpoint)
                 if progress:
                     progress(share, i, len(roots), len(files))
         finally:
@@ -143,7 +148,7 @@ def _ls(conn, share: str, path: str):
     return [e for e in conn.listPath(share, path) if e.filename not in (".", "..")]
 
 
-def _walk(conn, share: str, path: str, files: list, depth: int) -> int:
+def _walk(conn, share: str, path: str, files: list, depth: int, checkpoint=None) -> int:
     """Collect files under `path`, descending at most `depth` levels.
 
     Two levels is what real libraries need: <Artist>/<Album>/ plus the occasional
@@ -153,6 +158,8 @@ def _walk(conn, share: str, path: str, files: list, depth: int) -> int:
     Returns the number of folders that could not be listed — one bad folder must
     not stop the crawl, but a silent partial index is worse than a slow one.
     """
+    if checkpoint:
+        checkpoint()
     try:
         entries = _ls(conn, share, path)
     except Exception:
@@ -161,7 +168,7 @@ def _walk(conn, share: str, path: str, files: list, depth: int) -> int:
     for e in entries:
         if e.isDirectory:
             if depth > 0:
-                failures += _walk(conn, share, f"{path}/{e.filename}", files, depth - 1)
+                failures += _walk(conn, share, f"{path}/{e.filename}", files, depth - 1, checkpoint)
         else:
             files.append([path, e.filename, e.file_size])
     return failures

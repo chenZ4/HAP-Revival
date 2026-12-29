@@ -100,3 +100,16 @@ htmlcov/
 .claude/*
 !.claude/settings.json
 !.claude/CLAUDE.md
+
+# Local builds, translation scratch space and private library exports
+/.buildenv/
+/.zh_work/
+/HAP曲库与文件夹.html
+/apps/ios/zh_check.png
+/apps/ios/zh_window.png
+/apps/ios/Tools/zh_work_trans.py
+/docs/manuals/*中文回填版.pdf
+/tools/hap_list.json
+/tools/shares-*.json
+/tools/quality/
+/tools/spectrum

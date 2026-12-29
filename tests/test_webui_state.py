@@ -159,3 +159,73 @@ def test_actions_name_what_they_change():
         assert "sound" not in cache._items
     finally:
         webui.HAPHandler.state_cache = saved
+
+
+def test_browser_burst_and_failure_recovery(clock):
+    cache, hap = webui.StateCache(), FakeHap()
+    for _ in range(500):
+        cache.build(hap, share=True)
+    assert hap.calls["now_playing"] == 1
+    clock[0] += 0.26
+    hap.fail.add("now_playing")
+    assert "error" in cache.build(hap, share=True)["now_playing"]
+    hap.fail.clear()
+    assert cache.build(hap, share=True)["now_playing"]["state"] == "PLAYING"
+    assert hap.calls["now_playing"] == 3
+
+
+@pytest.mark.parametrize("switch", [True, False])
+def test_interrupted_read_cannot_repopulate_cache(monkeypatch, switch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    cache, hap = webui.StateCache(), FakeHap()
+    started, resume = threading.Event(), threading.Event()
+    original = webui.fetch_sections
+
+    def blocked(player, keys):
+        data = original(player, keys)
+        if not started.is_set():
+            started.set()
+            assert resume.wait(5)
+            data["system"] = {"model": "stale"}
+        return data
+
+    monkeypatch.setattr(webui, "fetch_sections", blocked)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(cache.build, hap)
+        try:
+            assert started.wait(5)
+            if switch:
+                hap = FakeHap()
+                hap.ip = "10.0.0.10"
+            else:
+                cache.invalidate("system")
+            assert cache.build(hap)["system"]["model"] == "HAP-Z1ES"
+        finally:
+            resume.set()
+        assert first.result()["system"]["model"] == "stale"
+    assert cache.build(hap)["system"]["model"] == "HAP-Z1ES"
+
+
+def test_simultaneous_tabs_share_one_read(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    cache, hap = webui.StateCache(), FakeHap()
+    joined = threading.Event()
+    original = webui.fetch_sections
+
+    class ObservedFuture(webui.Future):
+        def result(self, timeout=None):
+            joined.set()
+            return super().result(timeout)
+
+    def blocked(player, keys):
+        assert joined.wait(5)
+        return original(player, keys)
+
+    monkeypatch.setattr(webui, "Future", ObservedFuture)
+    monkeypatch.setattr(webui, "fetch_sections", blocked)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        reads = [pool.submit(cache.build, hap) for _ in range(2)]
+        assert reads[0].result() == reads[1].result()
+    assert hap.calls["now_playing"] == 1
