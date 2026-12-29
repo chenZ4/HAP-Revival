@@ -294,3 +294,24 @@ test("analysis controls restrict cache clearing to an idle local host",()=>{
   assert.doesNotMatch(ctx.qualityView({...d,state:"paused"}),/clear-quality|data-redraw/);
   assert.doesNotMatch(ctx.qualityView({...d,local:false}),/clear-quality|data-redraw/);
 });
+
+test("screening filters span the history and keep their page selection",()=>{
+  const ctx=vm.createContext({extraText:zh=>zh,esc:String,jobSummary:()=>""});
+  vm.runInContext(extraSection("function qualityLabel","function drawSpectrum"),ctx);
+  const html=ctx.qualityView({category:"spec",countsByType:{all:310,spec:212},page:1,more:true,
+    rows:[{key:"abc",name:"a",folder:"b",spec:["padding"],source:["transcode"],dynamics:["clipping"]}]});
+  assert.match(html,/0:spec" aria-current="page">规格 212/);
+  assert.match(html,/2:spec.*下一页/);
+  assert.match(html,/疑似平顶削波.*低位持续为零.*疑似有损转码/);
+});
+
+test("details display missing measurements without inventing zeros or a codec",()=>{
+  const ctx=vm.createContext({extraText:zh=>zh,esc:String,fmt:String});
+  vm.runInContext(extraSection("function qualityLabel","function drawSpectrum")+
+    extraSection("function qualityEvidence","let chartRequest"),ctx);
+  const html=ctx.qualityEvidence({result:"unknown",codec:"pcm",rate:48000,bits:24,seconds:1,
+    blocks:0,denseBlocks:0,peakBlocks:0,clips:0,spikes:0,richFrames:0,gapFrames:0});
+  assert.match(html,/证据不足/);
+  assert.match(html,/综合响度<\/dt><dd>—/);
+  assert.doesNotMatch(html,/undefined|NaN|疑似有损转码/);
+});

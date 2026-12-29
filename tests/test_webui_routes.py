@@ -776,7 +776,9 @@ def test_a_connection_serves_several_requests(ui):
             resp.read()
             assert resp.status in (200, 404) and resp.version == 11
         conn.request("POST", "/api/pause", body=b"{}", headers={"Content-Type": "application/json"})
-        assert conn.getresponse().status == 200
+        response = conn.getresponse()
+        response.read()  # Drain the final reply before closing the persistent connection.
+        assert response.status == 200
     finally:
         conn.close()
 
@@ -950,3 +952,28 @@ def test_mode_selection_before_starting_a_queue(ui):
     assert post(ui, "/api/extra", change)[0] == 400
     assert json.loads(get(ui, modes)[2])["repeat_type"] == "one"
     assert not mock_hap.STATE.queue
+
+
+def test_quality_filter_matches_history_and_loads_both_plots(ui, tmp_path, monkeypatch):
+    import hap_quality
+
+    monkeypatch.setattr(hap_quality, "USER_CACHE_DIR", tmp_path)
+    job = hap_quality.Job("localhost")
+    monkeypatch.setattr(hap_quality, "job", lambda host: job)
+    job.cache.mkdir(parents=True)
+    key = "a" * 64
+    job.record(
+        "demo",
+        "source.wav",
+        dict(flags=4, key=key, result="clear", source=["transcode"]),
+        ["ff"],
+        [[-1, 1, -7]],
+    )
+    job.record("demo", "spec.wav", dict(flags=2, key="b" * 64, result="clear", spec=["padding"]))
+    status, _, data = get(ui, "/api/extra?view=quality&q=0%3Asource")
+    report = json.loads(data)
+    assert status == 200 and report["countsByType"]["review"] == 2
+    assert [r["name"] for r in report["rows"]] == ["source.wav"]
+    status, _, data = get(ui, "/api/extra?view=spectrum&q=" + key)
+    detail = json.loads(data)
+    assert status == 200 and detail["image"] == ["ff"] and detail["wave"] == [[-1, 1, -7]]

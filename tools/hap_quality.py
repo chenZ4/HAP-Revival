@@ -11,11 +11,13 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from contextlib import closing, contextmanager, suppress
 from functools import lru_cache
 from pathlib import Path
 
 import hap_extras
+import hap_screening
 
 import hap_fixit
 from hap_common import USER_CACHE_DIR, connect_smb, safe_name, write_json
@@ -24,7 +26,7 @@ HELPER = Path(__file__).with_name("spectrum")
 FORMATS = {".flac", ".wav", ".aiff", ".aif", ".alac", ".m4a"}
 
 
-SCHEMA = 2
+SCHEMA = 3
 CHARTS = 100
 PAGE = 100
 
@@ -38,19 +40,33 @@ def analyzer_id():
     if not HELPER.is_file():
         return "missing"
     st = HELPER.stat()
-    return _fingerprint(HELPER, st.st_mtime_ns, st.st_size)
+    return f"{SCHEMA}.{hap_screening.POLICY}:" + _fingerprint(HELPER, st.st_mtime_ns, st.st_size)
 
 
-def analyze(file):
-    try:
-        report = subprocess.run(  # noqa: S603 - bundled helper, private temp file
-            [str(HELPER), str(file)], check=True, timeout=180, capture_output=True
-        )
-    except subprocess.CalledProcessError as exc:
-        if exc.returncode == 5:
-            return {"result": "unsupported"}
-        raise
-    data = json.loads(report.stdout)
+def analyze(file, cancel=None):
+    # Drain stdout while the helper works, including plots larger than a pipe.
+    deadline = time.monotonic() + 180
+    with subprocess.Popen(  # noqa: S603 - bundled helper, private input
+        [str(HELPER), str(file)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    ) as process:
+        try:
+            while True:
+                if cancel and cancel.is_set():
+                    raise InterruptedError
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Audio analysis")
+                try:
+                    output, _ = process.communicate(timeout=0.25)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+        if process.returncode:
+            raise ValueError("Audio decoding failed")
+    data = json.loads(output)
     if data.get("schema") != SCHEMA:
         raise ValueError("Incompatible spectrum helper")
     return data
@@ -92,24 +108,40 @@ class Job:
         with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS results (
                 path TEXT PRIMARY KEY, id TEXT UNIQUE, analyzer TEXT,
-                summary TEXT NOT NULL, chart BLOB)""")
+                summary TEXT NOT NULL, chart BLOB, flags INTEGER NOT NULL DEFAULT 0)""")
+            if "flags" not in {r[1] for r in db.execute("PRAGMA table_info(results)")}:
+                db.execute("ALTER TABLE results ADD COLUMN flags INTEGER NOT NULL DEFAULT 0")
+            db.execute("CREATE INDEX IF NOT EXISTS triage ON results(analyzer, flags)")
             db.execute(
                 "CREATE INDEX IF NOT EXISTS charts ON results(analyzer) WHERE chart IS NOT NULL"
             )
             yield db
 
-    def snapshot(self, page=0):
+    def snapshot(self, page=0, category="all"):
         if not 0 <= page <= 100000:
             raise ValueError("Invalid page")
         with self.lock:
             status = dict(self.status)
+        mask = hap_screening.FILTERS.get(category)
+        if mask is None:
+            raise ValueError("Unknown result filter")
+        counts = dict.fromkeys(hap_screening.FILTERS, 0)
         rows = []
         if self.db.is_file():
             with self.database() as db:
+                analyzer = analyzer_id()
+                for flags, count in db.execute(
+                    "SELECT flags,count(*) FROM results WHERE analyzer=? GROUP BY flags",
+                    (analyzer,),
+                ):
+                    for label, bits in hap_screening.FILTERS.items():
+                        if not bits or flags & bits:
+                            counts[label] += count
                 for summary, present in db.execute(
                     """SELECT summary, chart IS NOT NULL FROM results
-                       WHERE analyzer=? ORDER BY rowid DESC LIMIT ? OFFSET ?""",
-                    (analyzer_id(), PAGE + 1, page * PAGE),
+                       WHERE analyzer=? AND (?=0 OR flags & ?)
+                       ORDER BY rowid DESC LIMIT ? OFFSET ?""",
+                    (analyzer, mask, mask, PAGE + 1, page * PAGE),
                 ):
                     rows.append(dict(json.loads(summary), chart=bool(present)))
         return dict(
@@ -117,16 +149,27 @@ class Job:
             rows=rows[:PAGE][::-1],
             more=len(rows) > PAGE,
             page=page,
+            category=category,
+            countsByType=counts,
             available=HELPER.is_file(),
         )
 
-    def record(self, folder, name, row, image=None):
+    def record(self, folder, name, row, image=None, wave=None):
         summary = json.dumps(dict(row, name=name, folder=folder))
-        chart = gzip.compress(json.dumps(image).encode(), compresslevel=1) if image else None
+        plots = {"image": image, "wave": wave}
+        chart = gzip.compress(json.dumps(plots).encode(), compresslevel=1) if image else None
         with self.database() as db:
             db.execute(
-                "INSERT OR REPLACE INTO results VALUES (?,?,?,?,?)",
-                (folder + "/" + name, row.get("key"), analyzer_id(), summary, chart),
+                """INSERT OR REPLACE INTO results(path,id,analyzer,summary,chart,flags)
+                   VALUES (?,?,?,?,?,?)""",
+                (
+                    folder + "/" + name,
+                    row.get("key"),
+                    analyzer_id(),
+                    summary,
+                    chart,
+                    row.get("flags", 8),
+                ),
             )
             if chart:
                 db.execute(
@@ -270,7 +313,19 @@ class Job:
                 self.check()
                 self.status["name"] = filename
                 try:
-                    self.one(conn, path, filename, size, refresh_chart=bool(name))
+                    track = (
+                        hap_extras.match(cat, path, filename)
+                        if cat.get("file_counts", {}).get(filename) == 1
+                        else None
+                    )
+                    self.one(
+                        conn,
+                        path,
+                        filename,
+                        size,
+                        refresh_chart=bool(name),
+                        expected=hap_screening.declared(track),
+                    )
                 except InterruptedError:
                     raise
                 except Exception as exc:
@@ -287,7 +342,8 @@ class Job:
         finally:
             conn.close()
 
-    def one(self, conn, folder, name, size, *, refresh_chart=True):
+    def one(self, conn, folder, name, size, *, refresh_chart=True, expected=None):
+        expected = expected or {}
         share, _, path = folder.partition("/")
         if (
             share not in hap_fixit.SHARES
@@ -306,9 +362,12 @@ class Job:
         if report and (
             not refresh_chart or report.get("image") or report["result"] == "unsupported"
         ):
-            cached = {k: v for k, v in report.items() if k not in ("name", "folder", "image")}
-            if refresh_chart:
-                self.record(folder, name, cached, report.get("image"))
+            cached = {
+                k: v for k, v in report.items() if k not in ("name", "folder", "image", "wave")
+            }
+            if refresh_chart or report.get("expected") != expected:
+                cached = hap_screening.classify(cached, name, expected)
+                self.record(folder, name, cached, report.get("image"), report.get("wave"))
             return cached
         with tempfile.NamedTemporaryFile(
             dir=self.cache, prefix="input-", suffix=".tmp" + Path(name).suffix
@@ -332,11 +391,12 @@ class Job:
                 raise ValueError("Unexpected download length")
             self.check()
             stream.flush()
-            report = analyze(Path(stream.name))
+            report = analyze(Path(stream.name), self.cancel)
             self.check()
         image = report.pop("image", None)
-        row = dict(report, key=key)
-        self.record(folder, name, row, image)
+        wave = report.pop("wave", None)
+        row = hap_screening.classify(dict(report, key=key), name, expected)
+        self.record(folder, name, row, image, wave)
         return row
 
     def detail(self, key):
@@ -350,9 +410,8 @@ class Job:
             ).fetchone()
         if not row:
             return {}
-        return dict(
-            json.loads(row[0]), image=json.loads(gzip.decompress(row[1])) if row[1] else None
-        )
+        plots = json.loads(gzip.decompress(row[1])) if row[1] else {"image": None, "wave": None}
+        return dict(json.loads(row[0]), **plots)
 
 
 @lru_cache(maxsize=8)

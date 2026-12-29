@@ -87,3 +87,13 @@ button.q-jump:hover { text-decoration:underline; }
   #full .head .icon-btn { width:36px; height:40px; }
   #mini .order-btn svg { width:22px; height:22px; }
 }
+
+/* Screening results share the remote's compact list and accent. */
+.qa-nav { display:flex; flex-wrap:wrap; gap:6px; margin:14px 0; }
+.qa-nav .chip[aria-current="page"], .qa-nav .chip[aria-pressed="true"] { color:var(--orange); background:#ff85351f; }
+#extra-body .set-row .qa-alert { color:var(--orange); }
+.qa-metrics { display:grid; gap:14px 18px; grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr)); }
+.qa-metrics dt { color:var(--muted); font-size:12px; }
+.qa-metrics dd { margin:4px 0 0; font-weight:600; font-variant-numeric:tabular-nums; }
+.qa-evidence summary { cursor:pointer; color:var(--orange); }
+#chart:not(:empty) { margin:18px 0; border-block:1px solid var(--line); padding:15px 0; }

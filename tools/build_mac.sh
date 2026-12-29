@@ -47,8 +47,7 @@ case "$HAP_ARCH" in
     universal2) set -- -arch arm64 -arch x86_64 ;;
     *) echo "Expected arm64 or universal2" >&2; exit 2 ;;
 esac
-clang -O2 "$@" -mmacosx-version-min="$HAP_MIN_OS" "$TOOLS/mac/spectrum.c" \
-    -framework AudioToolbox -framework Accelerate -framework CoreFoundation -o "$HAP_SPECTRUM"
+sh "$TOOLS/mac/build_spectrum.sh" "$HAP_SPECTRUM" "$@" -mmacosx-version-min="$HAP_MIN_OS"
 DIST="${HAP_DIST:-dist}"
 
 "$PYTHON" -m PyInstaller --noconfirm --distpath "$DIST" --workpath "$WORK/build" "$TOOLS/HAPManager.spec"

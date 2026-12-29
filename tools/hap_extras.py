@@ -201,7 +201,7 @@ def _catalogue(host, db_stamp, rest_stamp, index_stamp):
             for row in db.execute("""
                 SELECT t.PROP3601,t.PROP7020,t.PROP7007,t.PROP3006,t.PROP10A3,t.PROP2053,
                        a.PROP7020,a.PROP3601,r.PROP7020,c.PROP7020,g.PROP7020,t.PROP6844,
-                       t.PROP3047,t.PROP3048
+                       t.PROP3047,t.PROP3048,t.PROP10DE,t.PROP304B
                 FROM FT0002 t LEFT JOIN FT000A a ON t.PROPB2BB=a.PROP3601
                 LEFT JOIN FT5202 r ON t.PROP7052=r.PROP3601
                 LEFT JOIN FT6F02 c ON t.PROP706F=c.PROP3601
@@ -222,6 +222,8 @@ def _catalogue(host, db_stamp, rest_stamp, index_stamp):
                     year,
                     dur,
                     hz,
+                    bits,
+                    codec,
                 ) = row
                 ids = (folders.get(fid, ("", ""))[1] or "").strip("/").split("/")
                 folder = "/".join(folders.get(int(i), ("",))[0] or "" for i in ids if i.isdigit())
@@ -239,6 +241,8 @@ def _catalogue(host, db_stamp, rest_stamp, index_stamp):
                         year=year,
                         duration=dur,
                         hz=hz,
+                        bits=bits,
+                        codec=hap_db.CODEC_TYPES.get(codec),
                         disc=disc,
                         num=num,
                     )
@@ -258,7 +262,9 @@ def _catalogue(host, db_stamp, rest_stamp, index_stamp):
                     duration=t.get("duration"),
                     genre=(t.get("genre") or {}).get("name"),
                     composer="",
-                    hz=0,
+                    hz=(t.get("codec") or {}).get("sample_rate"),
+                    bits=(t.get("codec") or {}).get("bit_width"),
+                    codec=(t.get("codec") or {}).get("codec_type"),
                 )
             )
     names = defaultdict(list)

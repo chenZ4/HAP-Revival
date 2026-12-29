@@ -37,6 +37,10 @@ datas = [
     (os.path.join(TOOLS, "HapSync.ico"), "."),
 ]
 
+if MAC and os.getenv("HAP_SPECTRUM"):
+    for folder, notice in (("libebur128", "COPYING"), ("flac-detective", "LICENSE")):
+        datas.append((os.path.join(TOOLS, "vendor", folder, notice), "licenses/" + folder))
+
 a = Analysis(  # noqa: F821
     [os.path.join(TOOLS, "hap_manager.py")],
     pathex=[TOOLS],

@@ -43,7 +43,9 @@ class Share:
 
 def test_job_reuses_only_unchanged_results(tmp_path, monkeypatch):
     monkeypatch.setattr(hap_quality, "USER_CACHE_DIR", tmp_path)
-    monkeypatch.setattr(hap_quality, "analyze", lambda file: dict(image=["ff"], result="unknown"))
+    monkeypatch.setattr(
+        hap_quality, "analyze", lambda file, cancel: dict(image=["ff"], result="unknown")
+    )
     job = hap_quality.Job("localhost")
     job.cache.mkdir(parents=True)
     share = Share()
@@ -186,7 +188,9 @@ def test_quality_history_chart_limit_version_and_clear(tmp_path, monkeypatch):
     monkeypatch.setattr(hap_quality, "CHARTS", 1)
     monkeypatch.setattr(hap_quality, "PAGE", 1)
     monkeypatch.setattr(hap_quality, "analyzer_id", lambda: "version1")
-    monkeypatch.setattr(hap_quality, "analyze", lambda _: dict(image=["ff"], result="unknown"))
+    monkeypatch.setattr(
+        hap_quality, "analyze", lambda file, cancel: dict(image=["ff"], result="unknown")
+    )
     job = hap_quality.Job("localhost")
     job.cache.mkdir(parents=True)
     share = Share()

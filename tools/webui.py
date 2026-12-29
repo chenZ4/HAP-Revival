@@ -1159,7 +1159,8 @@ class HAPHandler(BaseHTTPRequestHandler):
             elif kind == "stats":
                 result = hap_extras.summary(hap_extras.catalogue(host))
             elif kind == "quality":
-                result = hap_quality.job(host).snapshot(int(value or 0))
+                page, _, category = value.partition(":")
+                result = hap_quality.job(host).snapshot(int(page or 0), category or "all")
                 result["local"] = is_local_client(self.client_address[0])
             elif kind == "spectrum":
                 result = hap_quality.job(host).detail(value)
